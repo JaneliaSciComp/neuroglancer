@@ -588,10 +588,10 @@ export class AnnotationLayerView extends AccordionTab {
       }),
     );
     toolbox.appendChild(navRow);
-    this.element.appendChild(toolbox);
 
+    this.appendChild(toolbox);
     for (const control of Object.values(ANNOTATION_FIT_LAYER_CONTROLS)) {
-      this.element.appendChild(
+      this.appendChild(
         addLayerControlToOptionsTab(this, this.layer, this.visibility, control),
       );
     }
