@@ -459,3 +459,9 @@ input.neuroglancer-segment-list-entry-id {
   color: #ccc;
   font-size: small;
 }
+
+.neuroglancer-annotations-view-length,
+.neuroglancer-annotation-length {
+  font-family: monospace;
+  text-align: right;
+}

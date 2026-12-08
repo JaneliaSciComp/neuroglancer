@@ -906,6 +906,7 @@ export class AnnotationLayerView extends AccordionTab {
       gridTemplate,
       globalDimensionIndices,
       localDimensionIndices,
+      true,
     );
     for (const [column, width] of elementColumnWidths.entries()) {
       this.setColumnWidth(column, width);
@@ -993,6 +994,14 @@ export class AnnotationLayerView extends AccordionTab {
       for (const localDim of this.localDimensionIndices) {
         addDimension(localCoordinateSpace, localDim);
       }
+      const lengthHeader = document.createElement("div");
+      lengthHeader.classList.add("neuroglancer-annotations-view-dimension");
+      lengthHeader.classList.add("neuroglancer-annotations-view-length");
+      lengthHeader.textContent = "length";
+      lengthHeader.style.gridColumn = "length";
+      this.setColumnWidth(i, "length".length + 3);
+      gridTemplate += ` [length] var(--neuroglancer-column-${i}-width)`;
+      headerRow.appendChild(lengthHeader);
       headerRow.appendChild(deletePlaceholder);
       gridTemplate += " [delete] 2ch";
       this.gridTemplate = gridTemplate;
@@ -3000,6 +3009,7 @@ export function makeAnnotationListElement(
   gridTemplate: string,
   globalDimensionIndices: number[],
   localDimensionIndices: number[],
+  showLength = false,
 ): [HTMLDivElement, number[]] {
   const chunkTransform = state.chunkTransform.value as ChunkTransformParameters;
   const element = document.createElement("div");
@@ -3036,11 +3046,18 @@ export function makeAnnotationListElement(
 
   const columnWidths: number[] = [];
   let numRows = 0;
+  const endpoints: Float32Array[] = [];
+  const globalScales = layer.manager.root.coordinateSpace.value.scales;
+  const localScales = layer.localCoordinateSpace.value.scales;
+  const globalUnits = layer.manager.root.coordinateSpace.value.units;
+  const localUnits = layer.localCoordinateSpace.value.units;
   visitTransformedAnnotationGeometry(
     annotation,
     chunkTransform,
     (layerPosition, isVector) => {
-      isVector;
+      if (annotation.type === AnnotationType.LINE && !isVector) {
+        endpoints.push(layerPosition);
+      }
       ++numRows;
       const position = document.createElement("div");
       position.className = "neuroglancer-annotation-position";
@@ -3074,6 +3091,64 @@ export function makeAnnotationListElement(
         localDimensionIndices,
         chunkTransform.modelTransform.localToRenderLayerDimensions,
       );
+      if (
+        showLength &&
+        annotation.type === AnnotationType.LINE &&
+        endpoints.length === 2 &&
+        numRows === 2
+      ) {
+        // Euclidean distance between the two endpoints, in physical units.
+        let sumSq = 0;
+        let unit: string | undefined;
+        const addDist = (
+          viewDimensionIndices: readonly number[],
+          layerDimensionIndices: readonly number[],
+          scales: Float64Array,
+          units: readonly string[],
+        ) => {
+          for (const viewDim of viewDimensionIndices) {
+            const layerDim = layerDimensionIndices[viewDim];
+            if (layerDim === -1) continue;
+            // Scales are in base SI units, so dimensions are only comparable
+            // when their base unit matches.  Only the first unit encountered
+            // (the first global dimension) contributes; dimensions with a
+            // different unit (e.g. time or channel) or an invalid scale are
+            // skipped.
+            const dimUnit = units[viewDim];
+            const scale = scales[viewDim];
+            if (!(scale > 0) || !Number.isFinite(scale)) continue;
+            if (unit === undefined) unit = dimUnit;
+            else if (unit !== dimUnit) continue;
+            const d = (endpoints[1][layerDim] - endpoints[0][layerDim]) * scale;
+            sumSq += d * d;
+          }
+        };
+        addDist(
+          globalDimensionIndices,
+          chunkTransform.modelTransform.globalToRenderLayerDimensions,
+          globalScales,
+          globalUnits,
+        );
+        addDist(
+          localDimensionIndices,
+          chunkTransform.modelTransform.localToRenderLayerDimensions,
+          localScales,
+          localUnits,
+        );
+        const lengthElement = document.createElement("div");
+        lengthElement.classList.add("neuroglancer-annotation-length");
+        const text = formatScaleWithUnitAsString(Math.sqrt(sumSq), unit ?? "", {
+          precision: 3,
+        });
+        lengthElement.textContent = text;
+        lengthElement.style.gridColumn = "length";
+        lengthElement.style.gridRow = "1 / span 2";
+        lengthElement.style.alignSelf = "start";
+        element.appendChild(lengthElement);
+        columnWidths[
+          globalDimensionIndices.length + localDimensionIndices.length
+        ] = text.length + 3;
+      }
       maybeAddDeleteButton();
     },
   );
