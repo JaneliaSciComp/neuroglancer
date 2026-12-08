@@ -2960,11 +2960,18 @@ export function makeAnnotationListElement(
           for (const viewDim of viewDimensionIndices) {
             const layerDim = layerDimensionIndices[viewDim];
             if (layerDim === -1) continue;
-            const d =
-              (endpoints[1][layerDim] - endpoints[0][layerDim]) *
-              scales[viewDim];
+            // Scales are in base SI units, so dimensions are only comparable
+            // when their base unit matches.  Only the first unit encountered
+            // (the first global dimension) contributes; dimensions with a
+            // different unit (e.g. time or channel) or an invalid scale are
+            // skipped.
+            const dimUnit = units[viewDim];
+            const scale = scales[viewDim];
+            if (!(scale > 0) || !Number.isFinite(scale)) continue;
+            if (unit === undefined) unit = dimUnit;
+            else if (unit !== dimUnit) continue;
+            const d = (endpoints[1][layerDim] - endpoints[0][layerDim]) * scale;
             sumSq += d * d;
-            unit ??= units[viewDim];
           }
         };
         addDist(
